@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guess the Movie</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; background: #111; color: #fff; }
+    img { max-width: 90%; max-height: 50vh; border-radius: 8px; }
+    input { padding: 12px; font-size: 16px; width: 260px; }
+    button { padding: 12px 20px; font-size: 16px; cursor: pointer; margin: 4px; }
+    #timer { font-size: 28px; font-weight: bold; margin: 10px; }
+    #timer.low { color: #ff5555; }
+    #result { height: 30px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Guess the Movie 🎬</h1>
+  <p>Score: <span id="score">0</span> / <span id="total">0</span></p>
+  <div id="timer">20</div>
+  <img id="picture" src="" alt="Movie scene">
+  <div>
+    <input id="answer" type="text" placeholder="Type the movie title" autocomplete="off">
+    <button id="submit">Submit</button>
+  </div>
+  <p id="result"></p>
+  <button id="next" style="display:none">Next</button>
+
+  <script>
+    const movies = [
+    
+{ image: "images/film1.jpg", title: "Black Widow" },
+  { image: "images/film2.jpg", title: "Thelma et Louise" },
+  { image: "images/film3.jpg", title: "Le Parrain"},
+  { image: "images/film4.jpg", title: "Le Mask"},
+  { image: "images/film5.jpg", title: "Alladin"},
+  { image: "images/film6.jpg", title: "La planete des singes" },
+  { image: "images/film7.jpg", title: "Apocalypse Now" },
+  { image: "images/film8.jpg", title: "Friends" },
+  { image: "images/film9.jpg", title: "Chicken Run" },
+  { image: "images/film10.jpg", title: "John Wick" },
+  { image: "images/film11.jpg", title: "Beetlejuice" },
+  { image: "images/film12.jpg", title: "Gang of New York" },
+  { image: "images/film13.jpg", title: "Bravehart"},
+  { image: "images/film14.jpg", title: "Scream"},
+  { image: "images/film15..jpg", title: "Le Cinquieme Element"},
+  { image: "images/film16.jpg", title: "Bullit" },
+  { image: "images/film17.jpg", title: "Rencontre du troisième type" },
+  { image: "images/film18.jpg", title: "Le diner de con" },
+  { image: "images/film19.jpg", title: "Usual Suspect" },
+  { image: "images/film20.jpg", title: "Fight Club" },
+  { image: "images/film21.jpg", title: "Karate Kid" },
+  { image: "images/film22.jpg", title: "Wall Street" },
+  { image: "images/film23.jpg", title: "The Lizzie Borden Story"},
+  { image: "images/film24.jpg", title: "Zorro"},
+  { image: "images/film25.jpg", title: "Les Oiseaux"},
+  { image: "images/film26.jpg", title: "Invasion of the body snatchers" },
+  { image: "images/film27.jpg", title: "Ratatouille" },
+  { image: "images/film28.jpg", title: "Die Hard" },
+  { image: "images/film29.jpg", title: "Predator" },
+  { image: "images/film30.jpg", title: "Titanic" },
+  { image: "images/film31.jpg", title: "X Files" },
+  { image: "images/film32.jpg", title: "L'exorciste" },
+  { image: "images/film33.jpg", title: "Casablanca" },
+  { image: "images/film34.jpg", title: "Peaky Blinders" },
+  { image: "images/film35.jpg", title: "Blade Runner" },
+
+    ];
+
+    // Mélange la liste dans un ordre aléatoire
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+}
+
+shuffle(movies); // mélange au démarrage
+
+    const TIME_LIMIT = 20; // seconds per question
+    let current = 0, score = 0, answered = 0;
+    let timeLeft = TIME_LIMIT, timerId = null, locked = false;
+
+    const answerBox = document.getElementById("answer");
+    const timerBox = document.getElementById("timer");
+
+    // Makes comparison forgiving: ignores capitals, accents, punctuation, "the"
+    function clean(text) {
+      return text
+        .toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9 ]/g, "")
+        .replace(/^the /, "")
+        .trim();
+    }
+
+// Compte le nombre de lettres différentes entre deux textes
+function distance(a, b) {
+  const rows = [];
+  for (let i = 0; i <= a.length; i++) rows[i] = [i];
+  for (let j = 0; j <= b.length; j++) rows[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      rows[i][j] = Math.min(
+        rows[i - 1][j] + 1,
+        rows[i][j - 1] + 1,
+        rows[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+// Accepte la réponse si elle est assez proche du bon titre
+function isCloseEnough(guess, correct) {
+  const g = clean(guess);
+  const c = clean(correct);
+  const allowedMistakes = Math.floor(c.length / 4);
+  return distance(g, c) <= allowedMistakes;
+}
+
+    function startTimer() {
+      clearInterval(timerId);
+      timeLeft = TIME_LIMIT;
+      timerBox.textContent = timeLeft;
+      timerBox.classList.remove("low");
+      timerId = setInterval(() => {
+        timeLeft--;
+        timerBox.textContent = timeLeft;
+        if (timeLeft <= 5) timerBox.classList.add("low");
+        if (timeLeft <= 0) endQuestion(false, true);
+      }, 1000);
+    }
+
+    function showQuestion() {
+      const movie = movies[current];
+      document.getElementById("picture").src = movie.image;
+      document.getElementById("result").textContent = "";
+      document.getElementById("next").style.display = "none";
+      answerBox.value = "";
+      answerBox.disabled = false;
+      document.getElementById("submit").disabled = false;
+      answerBox.focus();
+      locked = false;
+      startTimer();
+    }
+
+    function endQuestion(correct, timedOut) {
+      if (locked) return;
+      locked = true;
+      clearInterval(timerId);
+      answered++;
+      const title = movies[current].title;
+      const result = document.getElementById("result");
+      if (correct) {
+        score++;
+        result.textContent = "✅ Correct!";
+      } else if (timedOut) {
+        result.textContent = "⏰ Time's up! " ;
+      } else {
+        result.textContent = "❌  " ;
+      }
+      document.getElementById("score").textContent = score;
+      document.getElementById("total").textContent = answered;
+      answerBox.disabled = true;
+      document.getElementById("submit").disabled = true;
+      document.getElementById("next").style.display = "inline-block";
+    }
+
+    function submitAnswer() {
+      if (locked || answerBox.value.trim() === "") return;
+      
+      const isCorrect = isCloseEnough(answerBox.value, movies[current].title);
+      endQuestion(isCorrect, false);
+    }
+
+    document.getElementById("submit").onclick = submitAnswer;
+    answerBox.addEventListener("keydown", e => {
+      if (e.key === "Enter") submitAnswer();
+    });
+    document.getElementById("next").onclick = () => {
+  current++;
+  if (current >= movies.length) {
+    current = 0;
+    shuffle(movies); // nouvel ordre pour le prochain tour
+  }
+  showQuestion();
+};
+
+
+    showQuestion();
+  </script>
+</body>
+</html>
+
+
